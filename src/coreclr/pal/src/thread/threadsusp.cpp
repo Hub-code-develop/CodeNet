@@ -83,12 +83,14 @@ namespace
     class CSuspensionSemaphorePool
     {
     public:
-        // 每个集合容纳的 sem 数；一半给 suspend、一半给 resume。macOS 的 semmsl 是 87381，
-        // 这里刻意取小值：池的意义是不再用大量小集合，而不是再造一个大对象。
-        static const int kSemsPerSet = 512;
+        // 每个集合容纳的 sem 数；一半给 suspend、一半给 resume。
+        // 这个值不能大：进程被 SIGTERM/SIGKILL 打死时 atexit 不会跑，整集合会泄漏到内核里。
+        // 曾经取 512，结果实测 169 次被 kill 的启动就把 semmns(87381) 吃满，全系统 .NET
+        // 都起不来。改成 32 后，一次异常退出只漏 32 个 sem，和线程数大致成正比。
+        static const int kSemsPerSet = 32;
         static const int kPairsPerSet = kSemsPerSet / 2;
-        // 理论上限（2048 个线程的并发挂起槽位）。超出说明有线程没归还槽位，宁可直接失败。
-        static const int kMaxSets = 8;
+        // 上限仍是 2048 个线程的并发挂起槽位；超出说明有线程没归还槽位，宁可直接失败。
+        static const int kMaxSets = 64;
 
         static CSuspensionSemaphorePool& GetInstance()
         {
